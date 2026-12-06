@@ -1,0 +1,2157 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Conway's Game of Life Studio</title>
+  <!-- Google Fonts: Inter & JetBrains Mono -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+
+  <style>
+    /* ==========================================================================
+       DESIGN TOKENS: DRAFTING PAPER (LIGHT) & ARCHITECTURAL SLATE (DARK)
+       ========================================================================== */
+    :root,
+    [data-theme="light"] {
+      --canvas-bg: #F8F9FA;
+      --hud-bg: rgba(255, 255, 255, 0.86);
+      --hud-solid: #FFFFFF;
+      --hud-hover: rgba(15, 23, 42, 0.06);
+      --hud-border: rgba(15, 23, 42, 0.11);
+      --hud-shadow: 0 8px 24px rgba(15, 23, 42, 0.08), 0 1px 3px rgba(15, 23, 42, 0.05);
+      --text-primary: #111827;
+      --text-secondary: #4B5563;
+      --text-muted: #9CA3AF;
+      --accent: #2563EB;
+      --accent-soft: rgba(37, 99, 235, 0.12);
+      --accent-text: #FFFFFF;
+      --playhead: #E11D48;
+      --playhead-soft: rgba(225, 29, 72, 0.12);
+      --divider: rgba(15, 23, 42, 0.1);
+      --input-bg: rgba(15, 23, 42, 0.04);
+    }
+
+    [data-theme="dark"] {
+      --canvas-bg: #0E1117;
+      --hud-bg: rgba(22, 27, 34, 0.86);
+      --hud-solid: #161B22;
+      --hud-hover: rgba(255, 255, 255, 0.08);
+      --hud-border: rgba(255, 255, 255, 0.11);
+      --hud-shadow: 0 10px 28px rgba(0, 0, 0, 0.45), 0 1px 3px rgba(0, 0, 0, 0.3);
+      --text-primary: #F3F4F6;
+      --text-secondary: #9CA3AF;
+      --text-muted: #6B7280;
+      --accent: #3B82F6;
+      --accent-soft: rgba(59, 130, 246, 0.18);
+      --accent-text: #FFFFFF;
+      --playhead: #F43F5E;
+      --playhead-soft: rgba(244, 63, 94, 0.18);
+      --divider: rgba(255, 255, 255, 0.1);
+      --input-bg: rgba(255, 255, 255, 0.05);
+    }
+
+    /* ==========================================================================
+       RESET & FULL-BLEED VIEWPORT
+       ========================================================================== */
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      width: 100vw;
+      height: 100vh;
+      overflow: hidden;
+      background: var(--canvas-bg);
+      color: var(--text-primary);
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    #lifeCanvas {
+      position: fixed;
+      inset: 0;
+      width: 100vw;
+      height: 100vh;
+      display: block;
+      touch-action: none;
+    }
+
+    .mono {
+      font-family: 'JetBrains Mono', monospace;
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* ==========================================================================
+       FROSTED-GLASS HUD PILLS & BUTTONS
+       ========================================================================== */
+    .hud-pill {
+      background: var(--hud-bg);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border: 1px solid var(--hud-border);
+      box-shadow: var(--hud-shadow);
+      border-radius: 12px;
+      transition: background-color 0.2s ease, border-color 0.2s ease;
+    }
+
+    .hud-btn {
+      appearance: none;
+      border: none;
+      background: transparent;
+      color: var(--text-secondary);
+      border-radius: 8px;
+      height: 34px;
+      min-width: 34px;
+      padding: 0 8px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      font-family: inherit;
+      font-size: 12px;
+      font-weight: 500;
+      cursor: pointer;
+      position: relative;
+      transition: background-color 0.14s ease, color 0.14s ease, transform 0.1s ease;
+    }
+
+    .hud-btn:hover {
+      background: var(--hud-hover);
+      color: var(--text-primary);
+    }
+
+    .hud-btn:active {
+      transform: scale(0.96);
+    }
+
+    .hud-btn.active {
+      background: var(--accent);
+      color: var(--accent-text);
+    }
+
+    .hud-btn.active-soft {
+      background: var(--accent-soft);
+      color: var(--accent);
+    }
+
+    .hud-btn.active-rewind {
+      background: var(--playhead);
+      color: #FFFFFF;
+    }
+
+    .hud-btn svg {
+      width: 16px;
+      height: 16px;
+      flex-shrink: 0;
+    }
+
+    .hud-divider {
+      width: 1px;
+      height: 20px;
+      background: var(--divider);
+      margin: 0 2px;
+      flex-shrink: 0;
+    }
+
+    /* Custom CSS Tooltips */
+    .hud-btn[data-tip]::after {
+      content: attr(data-tip);
+      position: absolute;
+      bottom: calc(100% + 8px);
+      left: 50%;
+      transform: translateX(-50%) translateY(4px);
+      background: #111827;
+      color: #F9FAFB;
+      font-size: 11px;
+      font-weight: 500;
+      padding: 4px 8px;
+      border-radius: 6px;
+      white-space: nowrap;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.15s ease, transform 0.15s ease;
+      z-index: 100;
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.25);
+    }
+
+    .tip-bottom[data-tip]::after {
+      bottom: auto;
+      top: calc(100% + 8px);
+      transform: translateX(-50%) translateY(-4px);
+    }
+
+    .hud-btn[data-tip]:hover::after {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+    }
+
+    /* ==========================================================================
+       EDGE-ANCHORED HUD POSITIONS
+       ========================================================================== */
+    .hud-top-left {
+      position: fixed;
+      top: 14px;
+      left: 14px;
+      z-index: 30;
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 8px;
+    }
+
+    .hud-top-center {
+      position: fixed;
+      top: 14px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 30;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .hud-top-right {
+      position: fixed;
+      top: 14px;
+      right: 14px;
+      z-index: 30;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .hud-bottom-left {
+      position: fixed;
+      bottom: 14px;
+      left: 14px;
+      z-index: 30;
+    }
+
+    .hud-bottom-right {
+      position: fixed;
+      bottom: 14px;
+      right: 14px;
+      z-index: 30;
+    }
+
+    .toolbar-row {
+      display: flex;
+      align-items: center;
+      gap: 2px;
+      padding: 4px;
+    }
+
+    /* ==========================================================================
+       PATTERN LIBRARY POPOVER
+       ========================================================================== */
+    #patternPopover {
+      width: 340px;
+      max-width: calc(100vw - 28px);
+      max-height: calc(100vh - 140px);
+      display: none;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    #patternPopover.open {
+      display: flex;
+    }
+
+    .popover-header {
+      padding: 12px 12px 10px;
+      border-bottom: 1px solid var(--divider);
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .search-box {
+      position: relative;
+      display: flex;
+      align-items: center;
+    }
+
+    .search-box svg {
+      position: absolute;
+      left: 10px;
+      width: 14px;
+      height: 14px;
+      color: var(--text-muted);
+      pointer-events: none;
+    }
+
+    .search-box input {
+      width: 100%;
+      background: var(--input-bg);
+      border: 1px solid var(--hud-border);
+      border-radius: 8px;
+      padding: 7px 10px 7px 30px;
+      font-size: 12px;
+      color: var(--text-primary);
+      font-family: inherit;
+      outline: none;
+    }
+
+    .search-box input:focus {
+      border-color: var(--accent);
+    }
+
+    .cat-tabs {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 4px;
+    }
+
+    .cat-tab {
+      border: none;
+      background: transparent;
+      color: var(--text-secondary);
+      font-size: 11px;
+      font-weight: 500;
+      padding: 4px 8px;
+      border-radius: 6px;
+      cursor: pointer;
+      transition: all 0.14s ease;
+    }
+
+    .cat-tab:hover {
+      background: var(--hud-hover);
+      color: var(--text-primary);
+    }
+
+    .cat-tab.active {
+      background: var(--accent-soft);
+      color: var(--accent);
+      font-weight: 600;
+    }
+
+    .pattern-grid {
+      padding: 8px;
+      overflow-y: auto;
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 6px;
+    }
+
+    .pattern-card {
+      background: var(--input-bg);
+      border: 1px solid var(--hud-border);
+      border-radius: 9px;
+      padding: 8px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      cursor: pointer;
+      transition: border-color 0.14s ease, transform 0.12s ease, background-color 0.14s ease;
+    }
+
+    .pattern-card:hover {
+      border-color: var(--accent);
+      background: var(--accent-soft);
+      transform: translateY(-1px);
+    }
+
+    .pattern-thumb-wrap {
+      width: 100%;
+      height: 54px;
+      border-radius: 6px;
+      background: var(--canvas-bg);
+      border: 1px solid var(--divider);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+    }
+
+    .pattern-card-title {
+      font-size: 11.5px;
+      font-weight: 600;
+      color: var(--text-primary);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .pattern-card-meta {
+      font-size: 10px;
+      color: var(--text-secondary);
+    }
+
+    /* ==========================================================================
+       RULESET DROPDOWN & CONTEXT PILLS (STAMP / BOX SELECT)
+       ========================================================================== */
+    #rulesetDropdown {
+      display: none;
+      width: 230px;
+      padding: 6px;
+      flex-direction: column;
+      gap: 2px;
+    }
+
+    #rulesetDropdown.open {
+      display: flex;
+    }
+
+    .dropdown-item {
+      border: none;
+      background: transparent;
+      color: var(--text-primary);
+      border-radius: 7px;
+      padding: 7px 10px;
+      font-size: 12px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      cursor: pointer;
+      text-align: left;
+    }
+
+    .dropdown-item:hover {
+      background: var(--hud-hover);
+    }
+
+    .dropdown-item.active {
+      background: var(--accent-soft);
+      color: var(--accent);
+      font-weight: 600;
+    }
+
+    .context-pill {
+      display: none;
+      align-items: center;
+      gap: 4px;
+      padding: 4px 6px;
+    }
+
+    .context-pill.open {
+      display: flex;
+    }
+
+    /* ==========================================================================
+       BOTTOM-LEFT: TELEMETRY & LIVE POPULATION LINE GRAPH
+       ========================================================================== */
+    #telemetryCard {
+      width: 264px;
+      padding: 10px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      transition: width 0.22s cubic-bezier(0.16, 1, 0.3, 1);
+    }
+
+    #telemetryCard.expanded {
+      width: min(460px, calc(100vw - 28px));
+    }
+
+    .telemetry-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .coord-readout {
+      font-size: 11px;
+      color: var(--text-secondary);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .stats-row {
+      display: flex;
+      align-items: baseline;
+      gap: 14px;
+    }
+
+    .stat-item {
+      display: flex;
+      align-items: baseline;
+      gap: 5px;
+    }
+
+    .stat-label {
+      font-size: 10px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--text-muted);
+    }
+
+    .stat-value {
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--text-primary);
+    }
+
+    .graph-container {
+      width: 100%;
+      height: 68px;
+      border-radius: 8px;
+      background: var(--input-bg);
+      border: 1px solid var(--divider);
+      overflow: hidden;
+      transition: height 0.22s cubic-bezier(0.16, 1, 0.3, 1);
+    }
+
+    #telemetryCard.expanded .graph-container {
+      height: 132px;
+    }
+
+    #popGraphCanvas {
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+
+    /* ==========================================================================
+       BOTTOM-RIGHT: INTEGRATED TIMELINE SCRUBBER + TRANSPORT BAR
+       ========================================================================== */
+    #transportPill {
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      min-width: 288px;
+    }
+
+    .timeline-strip {
+      padding: 6px 10px 2px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .timeline-strip input[type="range"] {
+      -webkit-appearance: none;
+      appearance: none;
+      flex: 1;
+      height: 14px;
+      background: transparent;
+      cursor: pointer;
+    }
+
+    .timeline-strip input[type="range"]::-webkit-slider-runnable-track {
+      height: 4px;
+      border-radius: 999px;
+      background: var(--divider);
+    }
+
+    .timeline-strip input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 12px;
+      height: 12px;
+      border-radius: 50%;
+      background: var(--playhead);
+      margin-top: -4px;
+      box-shadow: 0 1px 4px rgba(0, 0, 0, 0.25);
+      transition: transform 0.12s ease;
+    }
+
+    .timeline-strip input[type="range"]::-webkit-slider-thumb:hover {
+      transform: scale(1.2);
+    }
+
+    .timeline-label {
+      font-size: 10px;
+      color: var(--text-muted);
+      min-width: 56px;
+      text-align: right;
+    }
+
+    .transport-row {
+      display: flex;
+      align-items: center;
+      gap: 2px;
+      padding: 4px 6px 6px;
+    }
+
+    #btnSpeed {
+      min-width: 48px;
+      font-size: 11.5px;
+      font-weight: 600;
+      color: var(--text-primary);
+    }
+
+    /* ==========================================================================
+       RLE MODAL & TOAST
+       ========================================================================== */
+    #rleModal {
+      position: fixed;
+      inset: 0;
+      z-index: 60;
+      background: rgba(0, 0, 0, 0.45);
+      backdrop-filter: blur(4px);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+    }
+
+    #rleModal.open {
+      display: flex;
+    }
+
+    .modal-card {
+      background: var(--hud-solid);
+      border: 1px solid var(--hud-border);
+      box-shadow: var(--hud-shadow);
+      border-radius: 14px;
+      width: 100%;
+      max-width: 480px;
+      padding: 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .modal-textarea {
+      width: 100%;
+      min-height: 140px;
+      background: var(--input-bg);
+      border: 1px solid var(--hud-border);
+      border-radius: 10px;
+      padding: 10px 12px;
+      color: var(--text-primary);
+      font-size: 12px;
+      resize: vertical;
+      outline: none;
+    }
+
+    .modal-textarea:focus {
+      border-color: var(--accent);
+    }
+
+    #toast {
+      position: fixed;
+      bottom: 92px;
+      left: 50%;
+      transform: translateX(-50%) translateY(8px);
+      background: #111827;
+      color: #F9FAFB;
+      font-size: 12px;
+      font-weight: 500;
+      padding: 7px 14px;
+      border-radius: 999px;
+      box-shadow: 0 8px 20px rgba(0, 0, 0, 0.25);
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.18s ease, transform 0.18s ease;
+      z-index: 80;
+    }
+
+    #toast.show {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+    }
+
+    /* Scrollbar styling */
+    ::-webkit-scrollbar { width: 5px; height: 5px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: var(--hud-border); border-radius: 999px; }
+
+    /* Responsive adjustments for narrow screens */
+    @media (max-width: 680px) {
+      .hud-top-center {
+        top: 60px;
+      }
+      #telemetryCard {
+        width: 190px;
+        padding: 8px 10px;
+      }
+      .graph-container {
+        height: 48px;
+      }
+      #transportPill {
+        min-width: 0;
+      }
+      .hide-sm {
+        display: none !important;
+      }
+    }
+  </style>
+</head>
+<body>
+
+  <!-- ======================================================================
+       FULL-BLEED DRAFTING CANVAS
+       ====================================================================== -->
+  <canvas id="lifeCanvas"></canvas>
+
+  <!-- ======================================================================
+       1. TOP-LEFT FLOATING TOOLBAR + PATTERN POPOVER + CONTEXT PILLS
+       ====================================================================== -->
+  <div class="hud-top-left">
+    <div class="hud-pill toolbar-row">
+      <button id="toolDraw" class="hud-btn active tip-bottom" data-tip="Draw / Erase (D)">
+        <svg fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M16.862 4.487l2.651 2.651M7.5 19.5l-4 1 1-4L15.65 5.35a1.875 1.875 0 012.652 2.652L7.5 19.5z"/>
+        </svg>
+      </button>
+      <button id="toolPan" class="hud-btn tip-bottom" data-tip="Pan Canvas (H / Space)">
+        <svg fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M7 11V6a1.25 1.25 0 012.5 0v4m0-5a1.25 1.25 0 012.5 0v5m0-4a1.25 1.25 0 012.5 0v4m0-1.5a1.25 1.25 0 012.5 0V14a6 6 0 01-6 6H10a5 5 0 01-5-5v-2.5a1.25 1.25 0 012.5 0V13"/>
+        </svg>
+      </button>
+      <button id="toolSelect" class="hud-btn tip-bottom" data-tip="Box Select (S)">
+        <svg fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="3 3" d="M4 4h16v16H4z"/>
+        </svg>
+      </button>
+      <div class="hud-divider"></div>
+      <button id="btnAutoFit" class="hud-btn tip-bottom" data-tip="Auto-Fit Living Cells (F)">
+        <svg fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/>
+        </svg>
+      </button>
+      <button id="btnPatterns" class="hud-btn tip-bottom" data-tip="Pattern Library (P)">
+        <svg fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24">
+          <rect x="3" y="3" width="7" height="7" rx="1.5"/>
+          <rect x="14" y="3" width="7" height="7" rx="1.5"/>
+          <rect x="3" y="14" width="7" height="7" rx="1.5"/>
+          <rect x="14" y="14" width="7" height="7" rx="1.5"/>
+        </svg>
+        <span class="hide-sm">Patterns </span>
+      </button>
+    </div>
+
+    <!-- Stamp Mode Context Pill -->
+    <div id="stampPill" class="hud-pill context-pill">
+      <span id="stampTitle" style="font-size:12px; font-weight:600; padding:0 6px; color:var(--accent);">Glider</span>
+      <div class="hud-divider"></div>
+      <button id="btnStampRotate" class="hud-btn tip-bottom" data-tip="Rotate 90° (R)">↻ R</button>
+      <button id="btnStampFlip" class="hud-btn tip-bottom" data-tip="Mirror / Flip (M)">⇄ M</button>
+      <button id="btnStampCancel" class="hud-btn tip-bottom" data-tip="Cancel Stamp (Esc)">✕</button>
+    </div>
+
+    <!-- Box Select Context Pill -->
+    <div id="selectPill" class="hud-pill context-pill">
+      <span id="selectDim" class="mono" style="font-size:11px; padding:0 6px; color:var(--text-secondary);">0×0</span>
+      <div class="hud-divider"></div>
+      <button id="btnSelCopy" class="hud-btn tip-bottom" data-tip="Copy & Stamp Selection">Copy</button>
+      <button id="btnSelRotate" class="hud-btn tip-bottom" data-tip="Rotate Region 90°">↻</button>
+      <button id="btnSelFlip" class="hud-btn tip-bottom" data-tip="Flip Region">⇄</button>
+      <button id="btnSelClear" class="hud-btn tip-bottom" data-tip="Clear Region" style="color:var(--playhead);">Clear</button>
+      <button id="btnSelEsc" class="hud-btn tip-bottom" data-tip="Deselect (Esc)">✕</button>
+    </div>
+
+    <!-- Floating Pattern Library Popover -->
+    <div id="patternPopover" class="hud-pill">
+      <div class="popover-header">
+        <div class="search-box">
+          <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-4.35-4.35M17 11A6 6 0 115 11a6 6 0 0112 0z"/>
+          </svg>
+          <input id="patternSearch" type="text" placeholder="Search 26 standard patterns..." autocomplete="off" />
+        </div>
+        <div id="catTabs" class="cat-tabs"></div>
+      </div>
+      <div id="patternGrid" class="pattern-grid"></div>
+    </div>
+  </div>
+
+  <!-- ======================================================================
+       2. TOP-CENTER STATUS PILL (ZOOM + RULESET & WRAP DROPDOWN)
+       ====================================================================== -->
+  <div class="hud-top-center">
+    <div class="hud-pill toolbar-row">
+      <button id="btnZoomStatus" class="hud-btn mono tip-bottom" data-tip="Click to Reset Zoom">10.0×</button>
+      <div class="hud-divider"></div>
+      <button id="btnRulesetStatus" class="hud-btn mono tip-bottom" data-tip="Ruleset & Boundary">
+        <span id="rulesetLabel">B3/S23</span>
+        <svg style="width:12px; height:12px; opacity:0.7;" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7"/>
+        </svg>
+      </button>
+    </div>
+
+    <!-- Ruleset & Wrap Dropdown -->
+    <div id="rulesetDropdown" class="hud-pill">
+      <button class="dropdown-item active" data-rule="life">
+        <span>Conway's Life</span><span class="mono" style="font-size:11px; opacity:0.75;">B3/S23</span>
+      </button>
+      <button class="dropdown-item" data-rule="highlife">
+        <span>HighLife</span><span class="mono" style="font-size:11px; opacity:0.75;">B36/S23</span>
+      </button>
+      <button class="dropdown-item" data-rule="seeds">
+        <span>Seeds</span><span class="mono" style="font-size:11px; opacity:0.75;">B2/S</span>
+      </button>
+      <button class="dropdown-item" data-rule="daynight">
+        <span>Day &amp; Night</span><span class="mono" style="font-size:11px; opacity:0.75;">B3678/S34678</span>
+      </button>
+      <div style="height:1px; background:var(--divider); margin:4px 2px;"></div>
+      <button id="btnWrapToggle" class="dropdown-item">
+        <span>Toroidal Wrap</span>
+        <span id="wrapBadge" class="mono" style="font-size:11px; font-weight:600; color:var(--accent);">ON</span>
+      </button>
+    </div>
+  </div>
+
+  <!-- ======================================================================
+       3. TOP-RIGHT VIEW & UTILITY BAR
+       ====================================================================== -->
+  <div class="hud-top-right">
+    <div class="hud-pill toolbar-row">
+      <button id="btnGrid" class="hud-btn active-soft tip-bottom" data-tip="Toggle Grid Lines (G)">
+        <svg fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M3 9h18M3 15h18M9 3v18M15 3v18M4 4h16v16H4z"/>
+        </svg>
+      </button>
+      <button id="btnTrails" class="hud-btn tip-bottom" data-tip="Toggle Age Trails">
+        <svg fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M12 3v2m0 14v2m9-9h-2M5 12H3m15.364-6.364l-1.414 1.414M7.05 16.95l-1.414 1.414m12.728 0l-1.414-1.414M7.05 7.05L5.636 5.636M12 8a4 4 0 100 8 4 4 0 000-8z"/>
+        </svg>
+      </button>
+      <button id="btnTheme" class="hud-btn tip-bottom" data-tip="Switch Light / Dark Canvas">
+        <svg id="themeIcon" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M21 12.79A9 9 0 1111.21 3 7 7 0 0021 12.79z"/>
+        </svg>
+      </button>
+      <div class="hud-divider"></div>
+      <button id="btnSoup" class="hud-btn tip-bottom" data-tip="Random Soup (25% Density)">
+        <svg fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+          <rect x="4" y="4" width="16" height="16" rx="3"/>
+          <circle cx="8.5" cy="8.5" r="1.2" fill="currentColor"/>
+          <circle cx="15.5" cy="8.5" r="1.2" fill="currentColor"/>
+          <circle cx="12" cy="12" r="1.2" fill="currentColor"/>
+          <circle cx="8.5" cy="15.5" r="1.2" fill="currentColor"/>
+          <circle cx="15.5" cy="15.5" r="1.2" fill="currentColor"/>
+        </svg>
+      </button>
+      <button id="btnClear" class="hud-btn tip-bottom" data-tip="Clear Grid">
+        <svg fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M3 6h18M8 6V4h8v2m-9 0v13a1 1 0 001 1h8a1 1 0 001-1V6"/>
+        </svg>
+      </button>
+      <button id="btnRLE" class="hud-btn tip-bottom" data-tip="Import / Export RLE">
+        <svg fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M8 7h12m0 0l-4-4m4 4l-4 4m0 6H4m0 0l4 4m-4-4l4-4"/>
+        </svg>
+      </button>
+    </div>
+  </div>
+
+  <!-- ======================================================================
+       4. BOTTOM-LEFT TELEMETRY & LIVE POPULATION LINE GRAPH
+       ====================================================================== -->
+  <div class="hud-bottom-left">
+    <div id="telemetryCard" class="hud-pill">
+      <div class="telemetry-top">
+        <span id="coordReadout" class="coord-readout mono">0, 0 · Dead</span>
+        <button id="btnExpandGraph" class="hud-btn" style="height:24px; min-width:24px; padding:0 4px;" data-tip="Expand / Collapse Chart">
+          <svg id="expandIcon" style="width:13px; height:13px;" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/>
+          </svg>
+        </button>
+      </div>
+      <div class="stats-row">
+        <div class="stat-item">
+          <span class="stat-label">T</span>
+          <span id="statGen" class="stat-value mono">0</span>
+        </div>
+        <div class="stat-item">
+          <span class="stat-label">Pop</span>
+          <span id="statPop" class="stat-value mono">0</span>
+        </div>
+        <div class="stat-item hide-sm">
+          <span class="stat-label">Peak</span>
+          <span id="statPeak" class="stat-value mono" style="color:var(--text-secondary);">0</span>
+        </div>
+      </div>
+      <div class="graph-container">
+        <canvas id="popGraphCanvas"></canvas>
+      </div>
+    </div>
+  </div>
+
+  <!-- ======================================================================
+       5. BOTTOM-RIGHT TIME-REVERSAL & TRANSPORT BAR
+       ====================================================================== -->
+  <div class="hud-bottom-right">
+    <div id="transportPill" class="hud-pill">
+      <!-- Integrated Timeline Scrubber -->
+      <div class="timeline-strip">
+        <input id="timelineSlider" type="range" min="0" max="0" value="0" aria-label="Generation Timeline" />
+        <span id="timelineText" class="timeline-label mono">0 / 0</span>
+      </div>
+      <!-- Transport Buttons -->
+      <div class="transport-row">
+        <button id="btnReset" class="hud-btn" data-tip="Reset to T0">
+          <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M3 12a9 9 0 109-9 9.75 9.75 0 00-6.74 2.74L3 8m0-5v5h5"/>
+          </svg>
+        </button>
+        <button id="btnRewind" class="hud-btn" data-tip="Rewind Time (Reverse Play)">
+          <svg fill="currentColor" viewBox="0 0 24 24">
+            <path d="M11 19V5l-9 7 9 7zm11 0V5l-9 7 9 7z"/>
+          </svg>
+        </button>
+        <button id="btnStepBack" class="hud-btn" data-tip="Step Back 1 Gen (←)">
+          <svg fill="currentColor" viewBox="0 0 24 24">
+            <path d="M6 6h2v12H6V6zm3.5 6l8.5 6V6l-8.5 6z"/>
+          </svg>
+        </button>
+        <button id="btnPlayPause" class="hud-btn active" style="min-width:42px;" data-tip="Play / Pause (Space)">
+          <svg id="playIcon" fill="currentColor" viewBox="0 0 24 24">
+            <path d="M8 5v14l11-7z"/>
+          </svg>
+        </button>
+        <button id="btnStepForward" class="hud-btn" data-tip="Step Forward 1 Gen (→)">
+          <svg fill="currentColor" viewBox="0 0 24 24">
+            <path d="M16 6h2v12h-2V6zM6 18l8.5-6L6 6v12z"/>
+          </svg>
+        </button>
+        <div class="hud-divider"></div>
+        <button id="btnSpeed" class="hud-btn mono" data-tip="Click or Scroll Speed">30/s</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ======================================================================
+       RLE IMPORT / EXPORT MODAL
+       ====================================================================== -->
+  <div id="rleModal">
+    <div class="modal-card">
+      <div style="display:flex; align-items:center; justify-content:space-between;">
+        <div>
+          <h3 style="font-size:15px; font-weight:600;">RLE Pattern Import / Export</h3>
+          <p style="font-size:12px; color:var(--text-secondary); margin-top:2px;">Paste LifeWiki RLE text to stamp or copy your current board.</p>
+        </div>
+        <button id="btnCloseRLE" class="hud-btn">✕</button>
+      </div>
+      <textarea id="rleTextarea" class="modal-textarea mono" placeholder="#N Glider&#10;x = 3, y = 3&#10;bo$2bo$3o!"></textarea>
+      <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap;">
+        <div style="display:flex; gap:6px;">
+          <button id="btnCopyRLE" class="hud-btn" style="border:1px solid var(--hud-border); padding:0 12px;">Copy RLE</button>
+        </div>
+        <div style="display:flex; gap:6px;">
+          <button id="btnStampRLE" class="hud-btn" style="border:1px solid var(--hud-border); padding:0 12px;">Stamp RLE</button>
+          <button id="btnLoadRLE" class="hud-btn active" style="padding:0 14px;">Load to Center</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Notification -->
+  <div id="toast"></div>
+
+  <!-- ======================================================================
+       APPLICATION ENGINE & UI CONTROLLER
+       ====================================================================== -->
+  <script>
+    (() => {
+      'use strict';
+
+      /* ====================================================================
+         1. THEME PALETTES & RULESETS
+         ==================================================================== */
+      const PALETTES = {
+        light: {
+          bg: '#F8F9FA',
+          minorGrid: 'rgba(15, 23, 42, 0.06)',
+          majorGrid: 'rgba(15, 23, 42, 0.16)',
+          boardBorder: 'rgba(15, 23, 42, 0.25)',
+          cellSolid: '#111827',
+          cellNew: [225, 29, 72],     // Warm Vermilion
+          cellOld: [37, 99, 235],     // Crisp Architectural Blue
+          trailRgb: [37, 99, 235],
+          ghost: 'rgba(37, 99, 235, 0.42)',
+          selectFill: 'rgba(37, 99, 235, 0.10)',
+          selectStroke: '#2563EB',
+          graphLine: '#2563EB',
+          graphFillTop: 'rgba(37, 99, 235, 0.22)',
+          graphFillBot: 'rgba(37, 99, 235, 0.0)',
+          graphGrid: 'rgba(15, 23, 42, 0.07)',
+          graphText: '#6B7280',
+          playhead: '#E11D48'
+        },
+        dark: {
+          bg: '#0E1117',
+          minorGrid: 'rgba(255, 255, 255, 0.04)',
+          majorGrid: 'rgba(255, 255, 255, 0.12)',
+          boardBorder: 'rgba(255, 255, 255, 0.22)',
+          cellSolid: '#F3F4F6',
+          cellNew: [251, 146, 60],    // Warm Amber
+          cellOld: [96, 165, 250],    // Cool Slate Blue
+          trailRgb: [96, 165, 250],
+          ghost: 'rgba(59, 130, 246, 0.48)',
+          selectFill: 'rgba(59, 130, 246, 0.14)',
+          selectStroke: '#60A5FA',
+          graphLine: '#60A5FA',
+          graphFillTop: 'rgba(96, 165, 250, 0.26)',
+          graphFillBot: 'rgba(96, 165, 250, 0.0)',
+          graphGrid: 'rgba(255, 255, 255, 0.07)',
+          graphText: '#9CA3AF',
+          playhead: '#F43F5E'
+        }
+      };
+
+      const RULESETS = {
+        life:     { code: 'B3/S23',       born: [3],       survive: [2, 3] },
+        highlife: { code: 'B36/S23',      born: [3, 6],    survive: [2, 3] },
+        seeds:    { code: 'B2/S',         born: [2],       survive: [] },
+        daynight: { code: 'B3678/S34678', born: [3,6,7,8], survive: [3,4,6,7,8] }
+      };
+
+      /* ====================================================================
+         2. 26 AUTHENTIC STANDARD PATTERNS
+         ==================================================================== */
+      function parseAscii(lines) {
+        const coords = [];
+        for (let y = 0; y < lines.length; y++) {
+          for (let x = 0; x < lines[y].length; x++) {
+            if (lines[y][x] === 'O') coords.push([x, y]);
+          }
+        }
+        return coords;
+      }
+
+      const PATTERNS = [
+        // Still Lifes (7)
+        { id: 'block',   name: 'Block',   cat: 'Still Lifes', meta: '4 cells · Still',  cells: parseAscii(['OO','OO']) },
+        { id: 'beehive', name: 'Beehive', cat: 'Still Lifes', meta: '6 cells · Still',  cells: parseAscii(['.OO.','O..O','.OO.']) },
+        { id: 'loaf',    name: 'Loaf',    cat: 'Still Lifes', meta: '7 cells · Still',  cells: parseAscii(['.OO.','O..O','.O.O','..O.']) },
+        { id: 'boat',    name: 'Boat',    cat: 'Still Lifes', meta: '5 cells · Still',  cells: parseAscii(['OO.','O.O','.O.']) },
+        { id: 'tub',     name: 'Tub',     cat: 'Still Lifes', meta: '4 cells · Still',  cells: parseAscii(['.O.','O.O','.O.']) },
+        { id: 'pond',    name: 'Pond',    cat: 'Still Lifes', meta: '8 cells · Still',  cells: parseAscii(['.OO.','O..O','O..O','.OO.']) },
+        { id: 'eater1',  name: 'Eater 1', cat: 'Still Lifes', meta: '7 cells · Still',  cells: parseAscii(['OO..','O.O.','..O.','..OO']) },
+
+        // Oscillators (7)
+        { id: 'blinker',  name: 'Blinker',           cat: 'Oscillators', meta: '3 cells · P2',  cells: parseAscii(['OOO']) },
+        { id: 'toad',     name: 'Toad',              cat: 'Oscillators', meta: '6 cells · P2',  cells: parseAscii(['.OOO','OOO.']) },
+        { id: 'beacon',   name: 'Beacon',            cat: 'Oscillators', meta: '8 cells · P2',  cells: parseAscii(['OO..','OO..','..OO','..OO']) },
+        { id: 'clock',    name: 'Clock',             cat: 'Oscillators', meta: '6 cells · P2',  cells: parseAscii(['..O.','O.O.','.O.O','.O..']) },
+        { id: 'pulsar',   name: 'Pulsar',            cat: 'Oscillators', meta: '48 cells · P3', cells: parseAscii([
+          '..OOO...OOO..','.............','O....O.O....O','O....O.O....O','O....O.O....O','..OOO...OOO..',
+          '.............','..OOO...OOO..','O....O.O....O','O....O.O....O','O....O.O....O','.............','..OOO...OOO..'
+        ])},
+        { id: 'penta',    name: 'Pentadecathlon',    cat: 'Oscillators', meta: '12 cells · P15', cells: parseAscii(['..O....O..','OO.OOOO.OO','..O....O..']) },
+        { id: 'queenbee', name: 'Queen Bee Shuttle', cat: 'Oscillators', meta: '20 cells · P30', cells: parseAscii([
+          '.........O............','.......O.O............','......O.O.............',
+          'OO...O..O...........OO','OO....O.O...........OO','.......O.O............','.........O............'
+        ])},
+
+        // Spaceships (5)
+        { id: 'glider',     name: 'Glider',     cat: 'Spaceships', meta: '5 cells · c/4',   cells: parseAscii(['.O.','..O','OOO']) },
+        { id: 'lwss',       name: 'LWSS',       cat: 'Spaceships', meta: '9 cells · c/2',   cells: parseAscii(['.O..O','O....','O...O','OOOO.']) },
+        { id: 'mwss',       name: 'MWSS',       cat: 'Spaceships', meta: '11 cells · c/2',  cells: parseAscii(['...O..','.O...O','O.....','O....O','OOOOO.']) },
+        { id: 'hwss',       name: 'HWSS',       cat: 'Spaceships', meta: '13 cells · c/2',  cells: parseAscii(['...OO..','.O....O','O......','O.....O','OOOOOO.']) },
+        { id: 'copperhead', name: 'Copperhead', cat: 'Spaceships', meta: '28 cells · c/10', cells: parseAscii([
+          '.OO..OO.','...OO...','...OO...','O.O..O.O','O......O','........',
+          'O......O','.OO..OO.','..OOOO..','........','...OO...','...OO...'
+        ])},
+
+        // Methuselahs (4)
+        { id: 'rpent',   name: 'R-pentomino',  cat: 'Methuselahs', meta: '5 cells · 1103g', cells: parseAscii(['.OO','OO.','.O.']) },
+        { id: 'diehard', name: 'Diehard',      cat: 'Methuselahs', meta: '7 cells · 130g',  cells: parseAscii(['......O.','OO......','.O...OOO']) },
+        { id: 'acorn',   name: 'Acorn',        cat: 'Methuselahs', meta: '7 cells · 5206g', cells: parseAscii(['.O.....','...O...','OO..OOO']) },
+        { id: 'pihept',  name: 'Pi-heptomino', cat: 'Methuselahs', meta: '7 cells · 173g',  cells: parseAscii(['OOO','O.O','O.O']) },
+
+        // Guns & Infinite (3)
+        { id: 'gosper', name: 'Gosper Glider Gun', cat: 'Guns & Infinite', meta: '36 cells · P30', cells: parseAscii([
+          '........................O...........','......................O.O...........',
+          '............OO......OO............OO','...........O...O....OO............OO',
+          'OO........O.....O...OO..............','OO........O...O.OO....O.O...........',
+          '..........O.....O.......O...........','...........O...O....................',
+          '............OO......................'
+        ])},
+        { id: 'simkin', name: 'Simkin Glider Gun', cat: 'Guns & Infinite', meta: '36 cells · P120', cells: parseAscii([
+          'OO.....OO........................','OO.....OO........................','.................................',
+          '....OO...........................','....OO...........................','.................................',
+          '.................................','.................................','.................................',
+          '......................OO.OO......','.....................O.....O.....','.....................O......O..OO',
+          '.....................OOO...O...OO','..........................O......','.................................',
+          '.................................','.................................','....................OO...........',
+          '....................O............','.....................OOO.........','.......................O.........'
+        ])},
+        { id: 'blockswitch', name: 'Block Switch Engine', cat: 'Guns & Infinite', meta: '10 cells · Inf', cells: parseAscii([
+          '......O.','....O.OO','....O.O.','....O...','..O.....','O.O.....'
+        ])}
+      ];
+
+      /* ====================================================================
+         3. SIMULATION ENGINE & HISTORY STACK
+         ==================================================================== */
+      const COLS = 256;
+      const ROWS = 192;
+      const HALF_C = COLS >> 1;
+      const HALF_R = ROWS >> 1;
+      const TOTAL = COLS * ROWS;
+      const MAX_HISTORY = 2500;
+
+      let grid = new Uint8Array(TOTAL);
+      let nextGrid = new Uint8Array(TOTAL);
+      let age = new Uint16Array(TOTAL);
+      let trail = new Float32Array(TOTAL);
+
+      // History snapshots: { grid: Uint8Array, pop: number }
+      let history = [];
+      let curGen = 0;
+      let peakPop = 0;
+
+      // App Settings
+      let theme = 'light';
+      let ruleKey = 'life';
+      let wrapEdges = true;
+      let showGrid = true;
+      let showTrails = false;
+      const SPEEDS = [1, 5, 15, 30, 60];
+      let speedIdx = 3; // 30/s default
+      let playMode = 'paused'; // 'paused' | 'forward' | 'rewind'
+      let lastStepTs = 0;
+
+      // Tools & Interaction State
+      let activeTool = 'draw'; // 'draw' | 'pan' | 'select' | 'stamp'
+      let stampCells = [];
+      let selection = null; // { x1, y1, x2, y2 }
+      let isSelecting = false;
+      let selAnchor = null;
+
+      let hoverCell = { x: HALF_C, y: HALF_R };
+      let isDrawing = false;
+      let drawVal = 1;
+      let isPanning = false;
+      let spaceDown = false;
+      let panStart = { x: 0, y: 0, camX: 0, camY: 0 };
+
+      const camera = { x: 0, y: 0, cellSize: 10 };
+
+      /* ====================================================================
+         4. DOM ELEMENTS
+         ==================================================================== */
+      const canvas = document.getElementById('lifeCanvas');
+      const ctx = canvas.getContext('2d');
+      const popCanvas = document.getElementById('popGraphCanvas');
+      const popCtx = popCanvas.getContext('2d');
+
+      const toolDraw = document.getElementById('toolDraw');
+      const toolPan = document.getElementById('toolPan');
+      const toolSelect = document.getElementById('toolSelect');
+      const btnPatterns = document.getElementById('btnPatterns');
+      const patternPopover = document.getElementById('patternPopover');
+      const patternSearch = document.getElementById('patternSearch');
+      const catTabs = document.getElementById('catTabs');
+      const patternGrid = document.getElementById('patternGrid');
+
+      const stampPill = document.getElementById('stampPill');
+      const stampTitle = document.getElementById('stampTitle');
+      const selectPill = document.getElementById('selectPill');
+      const selectDim = document.getElementById('selectDim');
+
+      const btnZoomStatus = document.getElementById('btnZoomStatus');
+      const btnRulesetStatus = document.getElementById('btnRulesetStatus');
+      const rulesetLabel = document.getElementById('rulesetLabel');
+      const rulesetDropdown = document.getElementById('rulesetDropdown');
+      const wrapBadge = document.getElementById('wrapBadge');
+
+      const btnGrid = document.getElementById('btnGrid');
+      const btnTrails = document.getElementById('btnTrails');
+      const btnTheme = document.getElementById('btnTheme');
+      const themeIcon = document.getElementById('themeIcon');
+
+      const telemetryCard = document.getElementById('telemetryCard');
+      const coordReadout = document.getElementById('coordReadout');
+      const statGen = document.getElementById('statGen');
+      const statPop = document.getElementById('statPop');
+      const statPeak = document.getElementById('statPeak');
+
+      const timelineSlider = document.getElementById('timelineSlider');
+      const timelineText = document.getElementById('timelineText');
+      const btnRewind = document.getElementById('btnRewind');
+      const btnPlayPause = document.getElementById('btnPlayPause');
+      const playIcon = document.getElementById('playIcon');
+      const btnSpeed = document.getElementById('btnSpeed');
+
+      const rleModal = document.getElementById('rleModal');
+      const rleTextarea = document.getElementById('rleTextarea');
+      const toastEl = document.getElementById('toast');
+
+      /* ====================================================================
+         5. CORE SIMULATION & HISTORY OPERATIONS
+         ==================================================================== */
+      function countPop(arr) {
+        let c = 0;
+        for (let i = 0; i < TOTAL; i++) c += arr[i];
+        return c;
+      }
+
+      function recalcPeak() {
+        let m = 0;
+        for (let i = 0; i < history.length; i++) {
+          if (history[i].pop > m) m = history[i].pop;
+        }
+        peakPop = m;
+      }
+
+      function resetHistory() {
+        const p = countPop(grid);
+        history = [{ grid: new Uint8Array(grid), pop: p }];
+        curGen = 0;
+        peakPop = p;
+        age.fill(0);
+        trail.fill(0);
+        for (let i = 0; i < TOTAL; i++) if (grid[i]) age[i] = 1;
+        updateHUD();
+      }
+
+      function commitEdit() {
+        if (curGen < history.length - 1) history.length = curGen + 1;
+        const p = countPop(grid);
+        history[curGen] = { grid: new Uint8Array(grid), pop: p };
+        recalcPeak();
+        updateHUD();
+      }
+
+      function stepForward() {
+        if (curGen < history.length - 1) {
+          curGen++;
+          const nextSnap = history[curGen].grid;
+          for (let i = 0; i < TOTAL; i++) {
+            const was = grid[i], now = nextSnap[i];
+            if (now) {
+              age[i] = was ? Math.min(age[i] + 1, 255) : 1;
+              trail[i] = 1.0;
+            } else {
+              age[i] = 0;
+              trail[i] = was ? 0.72 : trail[i] * 0.82;
+              if (trail[i] < 0.02) trail[i] = 0;
+            }
+          }
+          grid.set(nextSnap);
+          updateHUD();
+          return;
+        }
+
+        const rule = RULESETS[ruleKey];
+        let pop = 0;
+
+        for (let y = 0; y < ROWS; y++) {
+          const yU = y === 0 ? (wrapEdges ? ROWS - 1 : -1) : y - 1;
+          const yD = y === ROWS - 1 ? (wrapEdges ? 0 : -1) : y + 1;
+          const row = y * COLS;
+
+          for (let x = 0; x < COLS; x++) {
+            const xL = x === 0 ? (wrapEdges ? COLS - 1 : -1) : x - 1;
+            const xR = x === COLS - 1 ? (wrapEdges ? 0 : -1) : x + 1;
+
+            let n = 0;
+            if (yU !== -1) {
+              const rU = yU * COLS;
+              if (xL !== -1) n += grid[rU + xL];
+              n += grid[rU + x];
+              if (xR !== -1) n += grid[rU + xR];
+            }
+            if (xL !== -1) n += grid[row + xL];
+            if (xR !== -1) n += grid[row + xR];
+            if (yD !== -1) {
+              const rD = yD * COLS;
+              if (xL !== -1) n += grid[rD + xL];
+              n += grid[rD + x];
+              if (xR !== -1) n += grid[rD + xR];
+            }
+
+            const idx = row + x;
+            const alive = grid[idx];
+            const nextA = alive
+              ? (rule.survive.includes(n) ? 1 : 0)
+              : (rule.born.includes(n) ? 1 : 0);
+
+            nextGrid[idx] = nextA;
+            if (nextA) {
+              pop++;
+              age[idx] = alive ? Math.min(age[idx] + 1, 255) : 1;
+              trail[idx] = 1.0;
+            } else {
+              age[idx] = 0;
+              trail[idx] = alive ? 0.72 : trail[idx] * 0.82;
+              if (trail[idx] < 0.02) trail[idx] = 0;
+            }
+          }
+        }
+
+        const tmp = grid; grid = nextGrid; nextGrid = tmp;
+
+        if (history.length >= MAX_HISTORY) {
+          history.shift();
+          curGen--;
+        }
+        history.push({ grid: new Uint8Array(grid), pop });
+        curGen = history.length - 1;
+        if (pop > peakPop) peakPop = pop;
+        updateHUD();
+      }
+
+      function stepBackward() {
+        if (curGen <= 0) {
+          if (playMode === 'rewind') setPlayMode('paused');
+          return;
+        }
+        curGen--;
+        const target = history[curGen].grid;
+        for (let i = 0; i < TOTAL; i++) {
+          const was = grid[i], now = target[i];
+          if (now) {
+            age[i] = was ? Math.max(1, age[i] - 1) : 1;
+            trail[i] = 1.0;
+          } else {
+            age[i] = 0;
+            trail[i] = was ? 0.6 : trail[i] * 0.8;
+            if (trail[i] < 0.02) trail[i] = 0;
+          }
+        }
+        grid.set(target);
+        updateHUD();
+      }
+
+      function jumpToGen(idx) {
+        curGen = Math.max(0, Math.min(history.length - 1, idx));
+        grid.set(history[curGen].grid);
+        age.fill(0);
+        trail.fill(0);
+        for (let i = 0; i < TOTAL; i++) if (grid[i]) age[i] = 1;
+        updateHUD();
+      }
+
+      function setPlayMode(mode) {
+        playMode = mode;
+        btnRewind.classList.toggle('active-rewind', mode === 'rewind');
+        if (mode === 'forward') {
+          playIcon.innerHTML = '<path d="M6 5h4v14H6V5zm8 0h4v14h-4V5z"/>';
+          btnPlayPause.classList.add('active');
+        } else {
+          playIcon.innerHTML = '<path d="M8 5v14l11-7z"/>';
+          btnPlayPause.classList.toggle('active', mode === 'paused');
+        }
+      }
+
+      function updateHUD() {
+        const pop = history[curGen] ? history[curGen].pop : 0;
+        const maxG = Math.max(0, history.length - 1);
+        statGen.textContent = curGen.toLocaleString();
+        statPop.textContent = pop.toLocaleString();
+        statPeak.textContent = peakPop.toLocaleString();
+        timelineSlider.max = maxG;
+        timelineSlider.value = curGen;
+        timelineText.textContent = `${curGen} / ${maxG}`;
+        updateCoordReadout();
+      }
+
+      function updateCoordReadout() {
+        const { x, y } = hoverCell;
+        if (x >= 0 && x < COLS && y >= 0 && y < ROWS) {
+          const alive = grid[y * COLS + x] === 1;
+          const cx = x - HALF_C;
+          const cy = HALF_R - y;
+          coordReadout.textContent = `${cx}, ${cy} · ${alive ? 'Alive' : 'Dead'}`;
+        } else {
+          coordReadout.textContent = `Out of bounds`;
+        }
+      }
+
+      /* ====================================================================
+         6. CAMERA, RESIZING & RENDERING
+         ==================================================================== */
+      function resizeCanvases() {
+        const dpr = window.devicePixelRatio || 1;
+        canvas.width = Math.floor(window.innerWidth * dpr);
+        canvas.height = Math.floor(window.innerHeight * dpr);
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+        const r = popCanvas.getBoundingClientRect();
+        if (r.width > 0 && r.height > 0) {
+          popCanvas.width = Math.floor(r.width * dpr);
+          popCanvas.height = Math.floor(r.height * dpr);
+          popCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        }
+      }
+
+      function updateZoomLabel() {
+        btnZoomStatus.textContent = `${camera.cellSize.toFixed(1)}×`;
+      }
+
+      function resetCameraDefault() {
+        camera.cellSize = 10;
+        camera.x = (window.innerWidth - COLS * camera.cellSize) / 2;
+        camera.y = (window.innerHeight - ROWS * camera.cellSize) / 2;
+        updateZoomLabel();
+      }
+
+      function autoFitLivingCells() {
+        let minX = COLS, minY = ROWS, maxX = -1, maxY = -1;
+        for (let y = 0; y < ROWS; y++) {
+          const row = y * COLS;
+          for (let x = 0; x < COLS; x++) {
+            if (grid[row + x]) {
+              if (x < minX) minX = x;
+              if (y < minY) minY = y;
+              if (x > maxX) maxX = x;
+              if (y > maxY) maxY = y;
+            }
+          }
+        }
+        if (maxX === -1) {
+          resetCameraDefault();
+          return;
+        }
+        const pw = maxX - minX + 1;
+        const ph = maxY - minY + 1;
+        const padX = Math.min(180, window.innerWidth * 0.22);
+        const padY = Math.min(180, window.innerHeight * 0.25);
+        const cs = Math.max(3, Math.min(28, Math.min((window.innerWidth - padX * 2) / pw, (window.innerHeight - padY * 2) / ph)));
+        camera.cellSize = cs;
+        camera.x = window.innerWidth / 2 - ((minX + maxX + 1) / 2) * cs;
+        camera.y = window.innerHeight / 2 - ((minY + maxY + 1) / 2) * cs;
+        updateZoomLabel();
+      }
+
+      function screenToCell(sx, sy) {
+        return {
+          x: Math.floor((sx - camera.x) / camera.cellSize),
+          y: Math.floor((sy - camera.y) / camera.cellSize)
+        };
+      }
+
+      function renderCanvas() {
+        const pal = PALETTES[theme];
+        const w = window.innerWidth;
+        const h = window.innerHeight;
+        const cs = camera.cellSize;
+
+        ctx.fillStyle = pal.bg;
+        ctx.fillRect(0, 0, w, h);
+
+        const startX = Math.max(0, Math.floor(-camera.x / cs));
+        const endX = Math.min(COLS - 1, Math.ceil((w - camera.x) / cs));
+        const startY = Math.max(0, Math.floor(-camera.y / cs));
+        const endY = Math.min(ROWS - 1, Math.ceil((h - camera.y) / cs));
+
+        // 1x1 Minor & 10x10 Major Drafting Grid Lines
+        if (showGrid && cs >= 4) {
+          const left = camera.x + startX * cs;
+          const right = camera.x + (endX + 1) * cs;
+          const top = camera.y + startY * cs;
+          const bottom = camera.y + (endY + 1) * cs;
+
+          // Minor 1x1 lines
+          if (cs >= 6) {
+            ctx.strokeStyle = pal.minorGrid;
+            ctx.lineWidth = 1;
+            ctx.beginPath();
+            for (let x = startX; x <= endX + 1; x++) {
+              if ((x - HALF_C) % 10 === 0) continue;
+              const px = Math.floor(camera.x + x * cs) + 0.5;
+              ctx.moveTo(px, top); ctx.lineTo(px, bottom);
+            }
+            for (let y = startY; y <= endY + 1; y++) {
+              if ((y - HALF_R) % 10 === 0) continue;
+              const py = Math.floor(camera.y + y * cs) + 0.5;
+              ctx.moveTo(left, py); ctx.lineTo(right, py);
+            }
+            ctx.stroke();
+          }
+
+          // Major 10x10 lines
+          ctx.strokeStyle = pal.majorGrid;
+          ctx.lineWidth = 1;
+          ctx.beginPath();
+          for (let x = startX; x <= endX + 1; x++) {
+            if ((x - HALF_C) % 10 !== 0) continue;
+            const px = Math.floor(camera.x + x * cs) + 0.5;
+            ctx.moveTo(px, top); ctx.lineTo(px, bottom);
+          }
+          for (let y = startY; y <= endY + 1; y++) {
+            if ((y - HALF_R) % 10 !== 0) continue;
+            const py = Math.floor(camera.y + y * cs) + 0.5;
+            ctx.moveTo(left, py); ctx.lineTo(right, py);
+          }
+          ctx.stroke();
+        }
+
+        // Draw Cells & Optional Age Trails
+        const gap = cs >= 6 ? 1 : 0;
+        const size = Math.max(1, cs - gap);
+
+        for (let y = startY; y <= endY; y++) {
+          const row = y * COLS;
+          const py = camera.y + y * cs + (gap ? 0.5 : 0);
+          for (let x = startX; x <= endX; x++) {
+            const idx = row + x;
+            const px = camera.x + x * cs + (gap ? 0.5 : 0);
+
+            if (grid[idx]) {
+              if (showTrails) {
+                const t = Math.min(1, (age[idx] - 1) / 24);
+                const r = Math.round(pal.cellNew[0] + (pal.cellOld[0] - pal.cellNew[0]) * t);
+                const g = Math.round(pal.cellNew[1] + (pal.cellOld[1] - pal.cellNew[1]) * t);
+                const b = Math.round(pal.cellNew[2] + (pal.cellOld[2] - pal.cellNew[2]) * t);
+                ctx.fillStyle = `rgb(${r},${g},${b})`;
+              } else {
+                ctx.fillStyle = pal.cellSolid;
+              }
+              ctx.fillRect(px, py, size, size);
+            } else if (showTrails && trail[idx] > 0.03) {
+              const a = (trail[idx] * 0.28).toFixed(3);
+              ctx.fillStyle = `rgba(${pal.trailRgb[0]},${pal.trailRgb[1]},${pal.trailRgb[2]},${a})`;
+              ctx.fillRect(px, py, size, size);
+            }
+          }
+        }
+
+        // Board Boundary
+        ctx.strokeStyle = pal.boardBorder;
+        ctx.lineWidth = 5;
+        ctx.strokeRect(camera.x, camera.y, COLS * cs, ROWS * cs);
+
+        // Stamp Ghost Preview
+        if (activeTool === 'stamp' && stampCells.length && hoverCell.x >= 0) {
+          ctx.fillStyle = pal.ghost;
+          for (let i = 0; i < stampCells.length; i++) {
+            let gx = hoverCell.x + stampCells[i][0];
+            let gy = hoverCell.y + stampCells[i][1];
+            if (wrapEdges) {
+              gx = ((gx % COLS) + COLS) % COLS;
+              gy = ((gy % ROWS) + ROWS) % ROWS;
+            }
+            if (gx >= 0 && gx < COLS && gy >= 0 && gy < ROWS) {
+              ctx.fillRect(camera.x + gx * cs, camera.y + gy * cs, size, size);
+            }
+          }
+        }
+
+        // Box Selection Overlay
+        if (selection) {
+          const sx = camera.x + selection.x1 * cs;
+          const sy = camera.y + selection.y1 * cs;
+          const sw = (selection.x2 - selection.x1 + 1) * cs;
+          const sh = (selection.y2 - selection.y1 + 1) * cs;
+          ctx.fillStyle = pal.selectFill;
+          ctx.fillRect(sx, sy, sw, sh);
+          ctx.strokeStyle = pal.selectStroke;
+          ctx.lineWidth = 1.5;
+          ctx.setLineDash([4, 3]);
+          ctx.strokeRect(sx, sy, sw, sh);
+          ctx.setLineDash([]);
+        }
+      }
+
+      /* ====================================================================
+         7. LIVE POPULATION LINE GRAPH (SYNCED WITH REWIND & SCRUBBING)
+         ==================================================================== */
+      function renderPopGraph() {
+        const w = popCanvas.clientWidth;
+        const h = popCanvas.clientHeight;
+        if (w <= 0 || h <= 0) return;
+
+        const pal = PALETTES[theme];
+        popCtx.clearRect(0, 0, w, h);
+
+        const padL = 32, padR = 8, padT = 8, padB = 10;
+        const plotW = Math.max(1, w - padL - padR);
+        const plotH = Math.max(1, h - padT - padB);
+        const len = history.length;
+        const maxY = Math.max(10, peakPop * 1.15);
+
+        // Subtle horizontal gridlines
+        popCtx.strokeStyle = pal.graphGrid;
+        popCtx.fillStyle = pal.graphText;
+        popCtx.font = '9.5px "JetBrains Mono", monospace';
+        popCtx.textAlign = 'right';
+        popCtx.textBaseline = 'middle';
+
+        for (let i = 0; i <= 2; i++) {
+          const val = Math.round((maxY / 2) * (2 - i));
+          const y = padT + (plotH / 2) * i;
+          popCtx.beginPath();
+          popCtx.moveTo(padL, y);
+          popCtx.lineTo(w - padR, y);
+          popCtx.stroke();
+          popCtx.fillText(val.toString(), padL - 5, y);
+        }
+
+        if (len === 0) return;
+
+        const xAt = (i) => len <= 1 ? padL : padL + (i / (len - 1)) * plotW;
+        const yAt = (p) => padT + plotH - (p / maxY) * plotH;
+
+        // Area gradient
+        const grad = popCtx.createLinearGradient(0, padT, 0, padT + plotH);
+        grad.addColorStop(0, pal.graphFillTop);
+        grad.addColorStop(1, pal.graphFillBot);
+
+        popCtx.beginPath();
+        popCtx.moveTo(xAt(0), padT + plotH);
+        for (let i = 0; i < len; i++) popCtx.lineTo(xAt(i), yAt(history[i].pop));
+        popCtx.lineTo(xAt(len - 1), padT + plotH);
+        popCtx.closePath();
+        popCtx.fillStyle = grad;
+        popCtx.fill();
+
+        // Line stroke
+        popCtx.beginPath();
+        for (let i = 0; i < len; i++) {
+          const x = xAt(i), y = yAt(history[i].pop);
+          if (i === 0) popCtx.moveTo(x, y); else popCtx.lineTo(x, y);
+        }
+        popCtx.strokeStyle = pal.graphLine;
+        popCtx.lineWidth = 1.8;
+        popCtx.stroke();
+
+        // Synced Playhead
+        const px = xAt(curGen);
+        const py = yAt(history[curGen].pop);
+        popCtx.beginPath();
+        popCtx.moveTo(px, padT);
+        popCtx.lineTo(px, padT + plotH);
+        popCtx.strokeStyle = pal.playhead;
+        popCtx.lineWidth = 1.25;
+        popCtx.setLineDash([2, 2]);
+        popCtx.stroke();
+        popCtx.setLineDash([]);
+
+        popCtx.beginPath();
+        popCtx.arc(px, py, 3.2, 0, Math.PI * 2);
+        popCtx.fillStyle = pal.playhead;
+        popCtx.fill();
+      }
+
+      /* ====================================================================
+         8. TOOLS, STAMPING & BOX SELECTION
+         ==================================================================== */
+      function normalizeCoords(coords) {
+        if (!coords.length) return [];
+        let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+        for (const [x, y] of coords) {
+          if (x < minX) minX = x; if (y < minY) minY = y;
+          if (x > maxX) maxX = x; if (y > maxY) maxY = y;
+        }
+        const cx = Math.floor((minX + maxX) / 2);
+        const cy = Math.floor((minY + maxY) / 2);
+        return coords.map(([x, y]) => [x - cx, y - cy]);
+      }
+
+      function setTool(t) {
+        activeTool = t;
+        toolDraw.classList.toggle('active', t === 'draw');
+        toolPan.classList.toggle('active', t === 'pan');
+        toolSelect.classList.toggle('active', t === 'select');
+        stampPill.classList.toggle('open', t === 'stamp');
+        if (t !== 'select') clearSelection();
+        canvas.style.cursor = t === 'pan' ? 'grab' : 'crosshair';
+      }
+
+      function enterStampMode(name, coords) {
+        stampCells = normalizeCoords(coords);
+        stampTitle.textContent = name;
+        patternPopover.classList.remove('open');
+        btnPatterns.classList.remove('active-soft');
+        setTool('stamp');
+        showToast(`Stamp: ${name} (R Rotate · M Flip · Click to place)`);
+      }
+
+      function clearSelection() {
+        selection = null;
+        isSelecting = false;
+        selectPill.classList.remove('open');
+      }
+
+      function updateSelectionPill() {
+        if (!selection) { selectPill.classList.remove('open'); return; }
+        const w = selection.x2 - selection.x1 + 1;
+        const h = selection.y2 - selection.y1 + 1;
+        selectDim.textContent = `${w}×${h}`;
+        selectPill.classList.add('open');
+      }
+
+      function placeCells(coords, cx, cy, clearFirst = false) {
+        if (clearFirst) grid.fill(0);
+        for (const [dx, dy] of coords) {
+          let gx = cx + dx, gy = cy + dy;
+          if (wrapEdges) {
+            gx = ((gx % COLS) + COLS) % COLS;
+            gy = ((gy % ROWS) + ROWS) % ROWS;
+          }
+          if (gx >= 0 && gx < COLS && gy >= 0 && gy < ROWS) {
+            const idx = gy * COLS + gx;
+            grid[idx] = 1; age[idx] = 1; trail[idx] = 1.0;
+          }
+        }
+        if (clearFirst) resetHistory(); else commitEdit();
+      }
+
+      function transformSelection(fn) {
+        if (!selection) return;
+        const { x1, y1, x2, y2 } = selection;
+        const cells = [];
+        for (let y = y1; y <= y2; y++) {
+          for (let x = x1; x <= x2; x++) {
+            const idx = y * COLS + x;
+            if (grid[idx]) {
+              cells.push([x - x1, y - y1]);
+              grid[idx] = 0; age[idx] = 0; trail[idx] = 0;
+            }
+          }
+        }
+        const transformed = normalizeCoords(cells.map(fn));
+        const cx = Math.floor((x1 + x2) / 2);
+        const cy = Math.floor((y1 + y2) / 2);
+        placeCells(transformed, cx, cy, false);
+      }
+
+      /* ====================================================================
+         9. PATTERN LIBRARY POPOVER
+         ==================================================================== */
+      const CATS = ['All', 'Still Lifes', 'Oscillators', 'Spaceships', 'Methuselahs', 'Guns & Infinite'];
+      let activeCat = 'All';
+
+      function renderCatTabs() {
+        catTabs.innerHTML = '';
+        CATS.forEach(c => {
+          const b = document.createElement('button');
+          b.className = 'cat-tab' + (c === activeCat ? ' active' : '');
+          b.textContent = c === 'Guns & Infinite' ? 'Guns' : c;
+          b.onclick = () => { activeCat = c; renderCatTabs(); renderPatterns(); };
+          catTabs.appendChild(b);
+        });
+      }
+
+      function drawMiniThumb(cEl, cells) {
+        const tCtx = cEl.getContext('2d');
+        const pal = PALETTES[theme];
+        const w = cEl.width, h = cEl.height;
+        tCtx.clearRect(0, 0, w, h);
+
+        let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+        for (const [x, y] of cells) {
+          if (x < minX) minX = x; if (y < minY) minY = y;
+          if (x > maxX) maxX = x; if (y > maxY) maxY = y;
+        }
+        const pw = maxX - minX + 1, ph = maxY - minY + 1;
+        const s = Math.min((w - 10) / pw, (h - 10) / ph, 6);
+        const ox = (w - pw * s) / 2, oy = (h - ph * s) / 2;
+        tCtx.fillStyle = pal.cellSolid;
+        for (const [x, y] of cells) {
+          tCtx.fillRect(ox + (x - minX) * s, oy + (y - minY) * s, Math.max(1, s - 0.5), Math.max(1, s - 0.5));
+        }
+      }
+
+      function renderPatterns() {
+        const q = patternSearch.value.trim().toLowerCase();
+        const list = PATTERNS.filter(p => (activeCat === 'All' || p.cat === activeCat) && (!q || p.name.toLowerCase().includes(q)));
+        patternGrid.innerHTML = '';
+
+        list.forEach(p => {
+          const card = document.createElement('div');
+          card.className = 'pattern-card';
+          const wrap = document.createElement('div');
+          wrap.className = 'pattern-thumb-wrap';
+          const cEl = document.createElement('canvas');
+          cEl.width = 120; cEl.height = 50;
+          drawMiniThumb(cEl, p.cells);
+          wrap.appendChild(cEl);
+
+          const title = document.createElement('div');
+          title.className = 'pattern-card-title';
+          title.textContent = p.name;
+
+          const meta = document.createElement('div');
+          meta.className = 'pattern-card-meta mono';
+          meta.textContent = p.meta;
+
+          card.append(wrap, title, meta);
+          card.onclick = () => enterStampMode(p.name, p.cells);
+          patternGrid.appendChild(card);
+        });
+      }
+
+      /* ====================================================================
+         10. RLE IMPORT / EXPORT
+         ==================================================================== */
+      function exportRLE() {
+        let minX = COLS, minY = ROWS, maxX = -1, maxY = -1;
+        for (let y = 0; y < ROWS; y++) {
+          for (let x = 0; x < COLS; x++) {
+            if (grid[y * COLS + x]) {
+              if (x < minX) minX = x; if (y < minY) minY = y;
+              if (x > maxX) maxX = x; if (y > maxY) maxY = y;
+            }
+          }
+        }
+        if (maxX === -1) return '#N Empty\nx = 0, y = 0\n!';
+        const w = maxX - minX + 1, h = maxY - minY + 1;
+        let body = '', emptyRows = 0;
+
+        for (let y = minY; y <= maxY; y++) {
+          let rowStr = '', runCh = '', runLen = 0;
+          for (let x = minX; x <= maxX; x++) {
+            const ch = grid[y * COLS + x] ? 'o' : 'b';
+            if (ch === runCh) runLen++;
+            else {
+              if (runLen > 0) rowStr += (runLen > 1 ? runLen : '') + runCh;
+              runCh = ch; runLen = 1;
+            }
+          }
+          if (runCh === 'o' && runLen > 0) rowStr += (runLen > 1 ? runLen : '') + 'o';
+          if (!rowStr) emptyRows++;
+          else {
+            if (emptyRows > 0) { body += (emptyRows > 1 ? emptyRows : '') + '$'; emptyRows = 0; }
+            body += rowStr + (y < maxY ? '$' : '');
+          }
+        }
+        return `#N Conway's Life Studio\nx = ${w}, y = ${h}, rule = ${RULESETS[ruleKey].code}\n${body}!`;
+      }
+
+      function parseRLE(text) {
+        const lines = text.split(/\r?\n/).map(l => l.trim()).filter(l => l && !l.startsWith('#'));
+        if (!lines.length) throw new Error('Empty RLE');
+        const data = (lines[0].toLowerCase().startsWith('x') ? lines.slice(1) : lines).join('').split('!')[0];
+        const coords = [];
+        let x = 0, y = 0, num = '';
+        for (let i = 0; i < data.length; i++) {
+          const ch = data[i];
+          if (ch >= '0' && ch <= '9') num += ch;
+          else if (ch === 'b' || ch === 'o') {
+            const n = num ? parseInt(num, 10) : 1; num = '';
+            if (ch === 'o') for (let k = 0; k < n; k++) coords.push([x + k, y]);
+            x += n;
+          } else if (ch === '$') {
+            const n = num ? parseInt(num, 10) : 1; num = '';
+            y += n; x = 0;
+          }
+        }
+        if (!coords.length) throw new Error('No living cells found');
+        return coords;
+      }
+
+      /* ====================================================================
+         11. POINTER, WHEEL & KEYBOARD EVENTS
+         ==================================================================== */
+      canvas.addEventListener('contextmenu', e => {
+        e.preventDefault();
+        if (activeTool === 'stamp') setTool('draw');
+      });
+
+      canvas.addEventListener('pointerdown', e => {
+        // Close popovers on canvas click
+        patternPopover.classList.remove('open');
+        btnPatterns.classList.remove('active-soft');
+        rulesetDropdown.classList.remove('open');
+
+        canvas.setPointerCapture(e.pointerId);
+        if (e.button === 1 || activeTool === 'pan' || spaceDown) {
+          isPanning = true;
+          canvas.style.cursor = 'grabbing';
+          panStart = { x: e.clientX, y: e.clientY, camX: camera.x, camY: camera.y };
+          return;
+        }
+        if (e.button !== 0) return;
+
+        const c = screenToCell(e.clientX, e.clientY);
+        if (activeTool === 'stamp' && stampCells.length) {
+          placeCells(stampCells, c.x, c.y, false);
+          return;
+        }
+        if (activeTool === 'select') {
+          const cx = Math.max(0, Math.min(COLS - 1, c.x));
+          const cy = Math.max(0, Math.min(ROWS - 1, c.y));
+          isSelecting = true;
+          selAnchor = { x: cx, y: cy };
+          selection = { x1: cx, y1: cy, x2: cx, y2: cy };
+          updateSelectionPill();
+          return;
+        }
+        if (c.x >= 0 && c.x < COLS && c.y >= 0 && c.y < ROWS) {
+          isDrawing = true;
+          const idx = c.y * COLS + c.x;
+          drawVal = grid[idx] ? 0 : 1;
+          grid[idx] = drawVal;
+          age[idx] = drawVal ? 1 : 0;
+          trail[idx] = drawVal ? 1.0 : 0;
+          commitEdit();
+        }
+      });
+
+      canvas.addEventListener('pointermove', e => {
+        if (isPanning) {
+          camera.x = panStart.camX + (e.clientX - panStart.x);
+          camera.y = panStart.camY + (e.clientY - panStart.y);
+          return;
+        }
+        const c = screenToCell(e.clientX, e.clientY);
+        hoverCell = c;
+        updateCoordReadout();
+
+        if (isSelecting && selAnchor) {
+          const cx = Math.max(0, Math.min(COLS - 1, c.x));
+          const cy = Math.max(0, Math.min(ROWS - 1, c.y));
+          selection = {
+            x1: Math.min(selAnchor.x, cx), y1: Math.min(selAnchor.y, cy),
+            x2: Math.max(selAnchor.x, cx), y2: Math.max(selAnchor.y, cy)
+          };
+          updateSelectionPill();
+          return;
+        }
+
+        if (isDrawing && activeTool === 'draw') {
+          if (c.x >= 0 && c.x < COLS && c.y >= 0 && c.y < ROWS) {
+            const idx = c.y * COLS + c.x;
+            if (grid[idx] !== drawVal) {
+              grid[idx] = drawVal;
+              age[idx] = drawVal ? 1 : 0;
+              trail[idx] = drawVal ? 1.0 : 0;
+              commitEdit();
+            }
+          }
+        }
+      });
+
+      canvas.addEventListener('pointerup', () => {
+        isDrawing = false;
+        isSelecting = false;
+        if (isPanning) {
+          isPanning = false;
+          canvas.style.cursor = activeTool === 'pan' ? 'grab' : 'crosshair';
+        }
+      });
+
+      canvas.addEventListener('wheel', e => {
+        e.preventDefault();
+        const factor = e.deltaY < 0 ? 1.14 : 1 / 1.14;
+        const newSize = Math.max(2.5, Math.min(48, camera.cellSize * factor));
+        const r = newSize / camera.cellSize;
+        camera.x = e.clientX - (e.clientX - camera.x) * r;
+        camera.y = e.clientY - (e.clientY - camera.y) * r;
+        camera.cellSize = newSize;
+        updateZoomLabel();
+      }, { passive: false });
+
+      window.addEventListener('keydown', e => {
+        if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return;
+        const k = e.key.toLowerCase();
+        if (e.code === 'Space') {
+          e.preventDefault();
+          if (!e.repeat) setPlayMode(playMode === 'forward' ? 'paused' : 'forward');
+        } else if (e.code === 'ArrowRight') {
+          e.preventDefault(); setPlayMode('paused'); stepForward();
+        } else if (e.code === 'ArrowLeft') {
+          e.preventDefault(); setPlayMode('paused'); stepBackward();
+        } else if (k === 'd') setTool('draw');
+        else if (k === 'h') setTool('pan');
+        else if (k === 's') setTool('select');
+        else if (k === 'f') autoFitLivingCells();
+        else if (k === 'g') btnGrid.click();
+        else if (k === 'p') btnPatterns.click();
+        else if (k === 'r' && activeTool === 'stamp') stampCells = normalizeCoords(stampCells.map(([x, y]) => [-y, x]));
+        else if (k === 'm' && activeTool === 'stamp') stampCells = normalizeCoords(stampCells.map(([x, y]) => [-x, y]));
+        else if (e.code === 'Escape') {
+          if (activeTool === 'stamp') setTool('draw');
+          clearSelection();
+          patternPopover.classList.remove('open');
+          rulesetDropdown.classList.remove('open');
+          rleModal.classList.remove('open');
+        }
+      });
+
+      /* ====================================================================
+         12. UI EVENT BINDINGS
+         ==================================================================== */
+      let toastTimer = null;
+      function showToast(msg) {
+        toastEl.textContent = msg;
+        toastEl.classList.add('show');
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => toastEl.classList.remove('show'), 2100);
+      }
+
+      toolDraw.onclick = () => setTool('draw');
+      toolPan.onclick = () => setTool('pan');
+      toolSelect.onclick = () => setTool('select');
+      document.getElementById('btnAutoFit').onclick = autoFitLivingCells;
+
+      btnPatterns.onclick = () => {
+        const open = patternPopover.classList.toggle('open');
+        btnPatterns.classList.toggle('active-soft', open);
+        if (open) { renderPatterns(); patternSearch.focus(); }
+      };
+      patternSearch.oninput = renderPatterns;
+
+      document.getElementById('btnStampRotate').onclick = () => { stampCells = normalizeCoords(stampCells.map(([x, y]) => [-y, x])); };
+      document.getElementById('btnStampFlip').onclick = () => { stampCells = normalizeCoords(stampCells.map(([x, y]) => [-x, y])); };
+      document.getElementById('btnStampCancel').onclick = () => setTool('draw');
+
+      document.getElementById('btnSelCopy').onclick = () => {
+        if (!selection) return;
+        const cells = [];
+        for (let y = selection.y1; y <= selection.y2; y++) {
+          for (let x = selection.x1; x <= selection.x2; x++) {
+            if (grid[y * COLS + x]) cells.push([x - selection.x1, y - selection.y1]);
+          }
+        }
+        if (!cells.length) { showToast('Selection is empty'); return; }
+        clearSelection();
+        enterStampMode('Selection', cells);
+      };
+      document.getElementById('btnSelRotate').onclick = () => transformSelection(([x, y]) => [-y, x]);
+      document.getElementById('btnSelFlip').onclick = () => transformSelection(([x, y]) => [-x, y]);
+      document.getElementById('btnSelClear').onclick = () => {
+        if (!selection) return;
+        for (let y = selection.y1; y <= selection.y2; y++) {
+          for (let x = selection.x1; x <= selection.x2; x++) {
+            const idx = y * COLS + x;
+            grid[idx] = 0; age[idx] = 0; trail[idx] = 0;
+          }
+        }
+        commitEdit();
+      };
+      document.getElementById('btnSelEsc').onclick = clearSelection;
+
+      // Top-Center Status Controls
+      btnZoomStatus.onclick = resetCameraDefault;
+      btnRulesetStatus.onclick = () => rulesetDropdown.classList.toggle('open');
+
+      rulesetDropdown.querySelectorAll('[data-rule]').forEach(btn => {
+        btn.onclick = () => {
+          ruleKey = btn.dataset.rule;
+          rulesetLabel.textContent = RULESETS[ruleKey].code;
+          rulesetDropdown.querySelectorAll('[data-rule]').forEach(b => b.classList.toggle('active', b === btn));
+          rulesetDropdown.classList.remove('open');
+          showToast(`Ruleset: ${RULESETS[ruleKey].code}`);
+        };
+      });
+
+      document.getElementById('btnWrapToggle').onclick = () => {
+        wrapEdges = !wrapEdges;
+        wrapBadge.textContent = wrapEdges ? 'ON' : 'OFF';
+        wrapBadge.style.color = wrapEdges ? 'var(--accent)' : 'var(--text-muted)';
+      };
+
+      // Top-Right View & Utility Controls
+      btnGrid.onclick = () => { showGrid = !showGrid; btnGrid.classList.toggle('active-soft', showGrid); };
+      btnTrails.onclick = () => { showTrails = !showTrails; btnTrails.classList.toggle('active-soft', showTrails); };
+      btnTheme.onclick = () => {
+        theme = theme === 'light' ? 'dark' : 'light';
+        document.documentElement.setAttribute('data-theme', theme);
+        themeIcon.innerHTML = theme === 'light'
+          ? '<path stroke-linecap="round" stroke-linejoin="round" d="M21 12.79A9 9 0 1111.21 3 7 7 0 0021 12.79z"/>'
+          : '<path stroke-linecap="round" stroke-linejoin="round" d="M12 3v2m0 14v2m9-9h-2M5 12H3m15.364-6.364l-1.414 1.414M7.05 16.95l-1.414 1.414m12.728 0l-1.414-1.414M7.05 7.05L5.636 5.636M12 8a4 4 0 100 8 4 4 0 000-8z"/>';
+        if (patternPopover.classList.contains('open')) renderPatterns();
+      };
+
+      document.getElementById('btnSoup').onclick = () => {
+        setPlayMode('paused');
+        grid.fill(0);
+        const rX = 45, rY = 30;
+        for (let y = HALF_R - rY; y <= HALF_R + rY; y++) {
+          for (let x = HALF_C - rX; x <= HALF_C + rX; x++) {
+            if (Math.random() < 0.25) grid[y * COLS + x] = 1;
+          }
+        }
+        resetHistory();
+        autoFitLivingCells();
+        showToast('Generated 25% Random Soup');
+      };
+
+      document.getElementById('btnClear').onclick = () => {
+        setPlayMode('paused');
+        grid.fill(0);
+        resetHistory();
+        showToast('Grid cleared');
+      };
+
+      // RLE Modal
+      document.getElementById('btnRLE').onclick = () => {
+        rleTextarea.value = exportRLE();
+        rleModal.classList.add('open');
+      };
+      document.getElementById('btnCloseRLE').onclick = () => rleModal.classList.remove('open');
+      document.getElementById('btnCopyRLE').onclick = () => {
+        rleTextarea.select();
+        try { document.execCommand('copy'); showToast('Copied RLE to clipboard'); }
+        catch { showToast('Press Ctrl+C to copy'); }
+      };
+      document.getElementById('btnLoadRLE').onclick = () => {
+        try {
+          const coords = parseRLE(rleTextarea.value);
+          setPlayMode('paused');
+          placeCells(normalizeCoords(coords), HALF_C, HALF_R, true);
+          autoFitLivingCells();
+          rleModal.classList.remove('open');
+          showToast(`Loaded RLE (${coords.length} cells)`);
+        } catch (err) { showToast(`RLE Error: ${err.message}`); }
+      };
+      document.getElementById('btnStampRLE').onclick = () => {
+        try {
+          const coords = parseRLE(rleTextarea.value);
+          rleModal.classList.remove('open');
+          enterStampMode('RLE Pattern', coords);
+        } catch (err) { showToast(`RLE Error: ${err.message}`); }
+      };
+
+      // Graph Expand/Collapse
+      document.getElementById('btnExpandGraph').onclick = () => {
+        telemetryCard.classList.toggle('expanded');
+        setTimeout(resizeCanvases, 230);
+      };
+
+      // Transport & Timeline
+      document.getElementById('btnReset').onclick = () => { setPlayMode('paused'); jumpToGen(0); };
+      btnRewind.onclick = () => {
+        if (curGen === 0) { showToast('At Generation 0'); return; }
+        setPlayMode(playMode === 'rewind' ? 'paused' : 'rewind');
+      };
+      document.getElementById('btnStepBack').onclick = () => { setPlayMode('paused'); stepBackward(); };
+      btnPlayPause.onclick = () => setPlayMode(playMode === 'forward' ? 'paused' : 'forward');
+      document.getElementById('btnStepForward').onclick = () => { setPlayMode('paused'); stepForward(); };
+
+      timelineSlider.oninput = () => { setPlayMode('paused'); jumpToGen(parseInt(timelineSlider.value, 10)); };
+
+      const cycleSpeed = (dir = 1) => {
+        speedIdx = (speedIdx + dir + SPEEDS.length) % SPEEDS.length;
+        btnSpeed.textContent = `${SPEEDS[speedIdx]}/s`;
+      };
+      btnSpeed.onclick = () => cycleSpeed(1);
+      btnSpeed.addEventListener('wheel', e => {
+        e.preventDefault();
+        cycleSpeed(e.deltaY < 0 ? 1 : -1);
+      }, { passive: false });
+
+      /* ====================================================================
+         13. MAIN LOOP & INITIALIZATION
+         ==================================================================== */
+      function loop(ts) {
+        if (playMode !== 'paused') {
+          const interval = 1000 / SPEEDS[speedIdx];
+          if (ts - lastStepTs >= interval) {
+            lastStepTs = ts;
+            if (playMode === 'forward') stepForward();
+            else if (playMode === 'rewind') stepBackward();
+          }
+        }
+        renderCanvas();
+        renderPopGraph();
+        requestAnimationFrame(loop);
+      }
+
+      window.addEventListener('resize', resizeCanvases);
+
+      window.onload = () => {
+        renderCatTabs();
+        resizeCanvases();
+        // Load iconic Gosper Glider Gun centered on startup
+        const gosper = PATTERNS.find(p => p.id === 'gosper');
+        if (gosper) {
+          placeCells(normalizeCoords(gosper.cells), HALF_C, HALF_R, true);
+        }
+        autoFitLivingCells();
+        requestAnimationFrame(loop);
+      };
+    })();
+  </script>
+</body>
+</html>
